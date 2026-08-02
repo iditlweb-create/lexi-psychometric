@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#ffffff" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Lexi" />
+<link rel="manifest" href="manifest.webmanifest" />
+<title>Lexi · אוצר מילים לפסיכומטרי</title>
+<style>
+:root{
+  --bg:#ffffff;
+  --surface:#ffffff;
+  --surface-2:#f6f7fb;
+  --ink:#0e1116;
+  --ink-2:#4a5160;
+  --ink-3:#8a92a3;
+  --line:#eceef3;
+  --brand:#5b5bf0;
+  --brand-2:#8a6cff;
+  --brand-ink:#4a3ad6;
+  --good:#1fb56b;
+  --good-soft:#e7f8ef;
+  --bad:#f0685f;
+  --bad-soft:#fdeceb;
+  --amber:#f5a623;
+  --shadow-sm:0 1px 2px rgba(16,22,40,.06),0 2px 8px rgba(16,22,40,.05);
+  --shadow-md:0 6px 20px rgba(16,22,40,.10),0 2px 6px rgba(16,22,40,.06);
+  --shadow-lg:0 20px 50px rgba(45,40,120,.18),0 8px 20px rgba(16,22,40,.08);
+  --r-lg:26px;
+  --r-md:18px;
+  --r-sm:13px;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-bot:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Assistant","Heebo",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  overscroll-behavior:none;
+  user-select:none;
+}
+#app{
+  max-width:520px;margin:0 auto;min-height:100%;
+  min-height:100dvh;display:flex;flex-direction:column;
+  position:relative;overflow:hidden;
+}
+.en{direction:ltr;unicode-bidi:isolate}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+.screen{flex:1;display:none;flex-direction:column;animation:fade .35s ease both}
+.screen.active{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- top bar ---------- */
+.topbar{
+  padding:calc(var(--safe-top) + 14px) 20px 12px;
+  display:flex;align-items:center;gap:12px;
+}
+.topbar .title{font-weight:800;font-size:20px;letter-spacing:-.02em}
+.topbar .sub{font-size:12.5px;color:var(--ink-3);font-weight:600;margin-top:1px}
+.brandmark{
+  width:40px;height:40px;border-radius:13px;flex:0 0 auto;
+  background:linear-gradient(140deg,var(--brand),var(--brand-2));
+  display:grid;place-items:center;color:#fff;font-weight:900;font-size:20px;
+  box-shadow:0 6px 16px rgba(91,91,240,.35);direction:ltr;
+}
+.icon-btn{
+  width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--ink-2);margin-inline-start:auto;flex:0 0 auto;
+  transition:transform .15s,background .15s;
+}
+.icon-btn:active{transform:scale(.92);background:#eceef3}
+
+/* ---------- home ---------- */
+.home-scroll{flex:1;overflow-y:auto;padding:4px 20px calc(30px + var(--safe-bot));-webkit-overflow-scrolling:touch}
+.hero{
+  position:relative;border-radius:var(--r-lg);padding:26px 24px;color:#fff;overflow:hidden;
+  background:linear-gradient(145deg,#6a5bf5 0%,#8a6cff 55%,#a67cff 100%);
+  box-shadow:var(--shadow-lg);margin-top:6px;
+}
+.hero::after{content:"";position:absolute;inset:0;background:
+  radial-gradient(120px 120px at 85% -10%,rgba(255,255,255,.35),transparent 60%),
+  radial-gradient(160px 160px at -10% 120%,rgba(255,255,255,.18),transparent 60%);pointer-events:none}
+.hero .greet{font-size:13.5px;font-weight:700;opacity:.9}
+.hero .headline{font-size:23px;font-weight:800;line-height:1.25;margin-top:6px;letter-spacing:-.02em}
+.ring-wrap{display:flex;align-items:center;gap:18px;margin-top:20px}
+.ring{width:84px;height:84px;flex:0 0 auto;position:relative}
+.ring svg{transform:rotate(-90deg)}
+.ring .pct{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:19px;direction:ltr}
+.ring-meta{font-size:13px;line-height:1.5;font-weight:600;opacity:.95}
+.ring-meta b{font-size:15px}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.stat{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);
+  padding:15px 12px;text-align:center;box-shadow:var(--shadow-sm);
+}
+.stat .num{font-size:22px;font-weight:850;letter-spacing:-.02em;direction:ltr}
+.stat .num.good{color:var(--good)}
+.stat .num.amber{color:var(--amber)}
+.stat .lbl{font-size:11.5px;color:var(--ink-3);font-weight:700;margin-top:3px}
+
+.section-h{font-size:13px;font-weight:800;color:var(--ink-3);margin:26px 2px 12px;letter-spacing:.02em}
+
+.opt-row{display:flex;gap:10px}
+.chip{
+  flex:1;background:var(--surface);border:1.5px solid var(--line);border-radius:15px;
+  padding:13px 8px;text-align:center;font-weight:750;font-size:14px;color:var(--ink-2);
+  transition:all .15s;
+}
+.chip .cap{display:block;font-size:11px;color:var(--ink-3);font-weight:700;margin-bottom:4px}
+.chip.on{border-color:var(--brand);background:#f2f1ff;color:var(--brand-ink);box-shadow:0 4px 12px rgba(91,91,240,.14)}
+.chip:active{transform:scale(.97)}
+
+.cta{
+  margin-top:22px;width:100%;border-radius:19px;padding:18px;color:#fff;font-size:17px;font-weight:800;
+  background:linear-gradient(135deg,var(--brand),var(--brand-2));
+  box-shadow:0 12px 26px rgba(91,91,240,.36);transition:transform .12s,box-shadow .2s;
+  display:flex;align-items:center;justify-content:center;gap:9px;
+}
+.cta:active{transform:translateY(1px) scale(.99);box-shadow:0 6px 16px rgba(91,91,240,.3)}
+.cta.ghost{background:var(--surface-2);color:var(--brand-ink);box-shadow:none;margin-top:10px}
+
+/* ---------- study ---------- */
+.study-top{padding:calc(var(--safe-top) + 12px) 18px 6px;display:flex;align-items:center;gap:14px}
+.close-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--surface-2);color:var(--ink-2)}
+.close-btn:active{transform:scale(.92)}
+.progress-track{flex:1;height:9px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.progress-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--brand),var(--brand-2));transition:width .4s cubic-bezier(.4,0,.2,1)}
+.count-pill{font-size:13px;font-weight:800;color:var(--ink-2);direction:ltr;min-width:44px;text-align:center}
+
+.card-stage{flex:1;position:relative;padding:10px 20px 4px;display:flex;flex-direction:column;justify-content:center}
+.flip{position:relative;width:100%;aspect-ratio:1/1.28;max-height:60vh;margin:0 auto;perspective:1600px}
+.flip-inner{position:absolute;inset:0;transition:transform .6s cubic-bezier(.2,.7,.2,1);transform-style:preserve-3d}
+.flip.flipped .flip-inner{transform:rotateY(180deg)}
+.face{
+  position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);
+  box-shadow:var(--shadow-lg);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;padding:30px 26px;overflow:hidden;
+}
+.face::before{content:"";position:absolute;top:0;left:0;right:0;height:5px;background:linear-gradient(90deg,var(--brand),var(--brand-2))}
+.face-back{transform:rotateY(180deg);background:linear-gradient(160deg,#faf9ff,#f3f1ff)}
+.face-back::before{background:linear-gradient(90deg,var(--good),#3fd08a)}
+.face .tag{
+  position:absolute;top:18px;inset-inline-start:20px;font-size:11px;font-weight:800;
+  color:var(--ink-3);letter-spacing:.14em;text-transform:uppercase;direction:ltr;
+}
+.word{
+  font-size:clamp(34px,10vw,52px);font-weight:800;letter-spacing:-.02em;direction:ltr;
+  text-align:center;line-height:1.1;color:var(--ink);word-break:break-word;
+}
+.word-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}
+.speaker{
+  width:56px;height:56px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;
+  background:#f2f1ff;color:var(--brand);transition:transform .15s,background .15s;
+  box-shadow:0 4px 12px rgba(91,91,240,.16);
+}
+.speaker svg{width:26px;height:26px}
+.speaker:active{transform:scale(.88)}
+.speaker.playing{background:var(--brand);color:#fff;animation:pulse 1s ease infinite}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(91,91,240,.4)}50%{box-shadow:0 0 0 12px rgba(91,91,240,0)}}
+.speaker.small{width:44px;height:44px}
+.speaker.small svg{width:21px;height:21px}
+.translation{font-size:clamp(28px,8vw,40px);font-weight:800;color:var(--brand-ink);text-align:center;line-height:1.25;margin-top:4px}
+.hint{
+  position:absolute;bottom:22px;font-size:13px;color:var(--ink-3);font-weight:700;
+  display:flex;align-items:center;gap:7px;
+}
+.hint svg{width:16px;height:16px;opacity:.7}
+.face-back .hint{color:var(--good)}
+
+.answer-bar{padding:14px 20px calc(18px + var(--safe-bot));display:flex;gap:12px;min-height:60px}
+.ans{
+  flex:1;border-radius:17px;padding:16px;font-size:16px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;gap:8px;transition:transform .12s;
+}
+.ans:active{transform:scale(.96)}
+.ans.no{background:var(--bad-soft);color:#d84a40}
+.ans.yes{background:var(--good-soft);color:#0f9257}
+.ans svg{width:20px;height:20px}
+.tap-reveal{
+  flex:1;border-radius:17px;padding:16px;font-size:16px;font-weight:800;color:#fff;
+  background:linear-gradient(135deg,var(--brand),var(--brand-2));
+  box-shadow:0 10px 22px rgba(91,91,240,.3);display:flex;align-items:center;justify-content:center;gap:9px;
+}
+.tap-reveal:active{transform:scale(.98)}
+
+/* ---------- done ---------- */
+.done-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:30px 26px calc(30px + var(--safe-bot));text-align:center}
+.trophy{width:120px;height:120px;border-radius:34px;display:grid;place-items:center;font-size:60px;
+  background:linear-gradient(150deg,#fff5e0,#ffe9c2);box-shadow:var(--shadow-md);margin-bottom:8px;
+  animation:pop .5s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+.done-title{font-size:26px;font-weight:850;margin-top:18px;letter-spacing:-.02em}
+.done-sub{font-size:15px;color:var(--ink-2);font-weight:600;margin-top:8px;line-height:1.5}
+.done-stats{display:flex;gap:14px;margin-top:26px;width:100%;max-width:340px}
+.done-stat{flex:1;background:var(--surface-2);border-radius:18px;padding:18px 10px}
+.done-stat .n{font-size:28px;font-weight:850;direction:ltr}
+.done-stat .n.good{color:var(--good)}
+.done-stat .n.bad{color:var(--bad)}
+.done-stat .l{font-size:12px;color:var(--ink-3);font-weight:700;margin-top:3px}
+
+.toast{
+  position:fixed;left:50%;bottom:calc(26px + var(--safe-bot));transform:translateX(-50%) translateY(20px);
+  background:var(--ink);color:#fff;padding:12px 20px;border-radius:14px;font-size:14px;font-weight:700;
+  box-shadow:var(--shadow-md);opacity:0;transition:.3s;z-index:50;pointer-events:none;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---------- sheet ---------- */
+.sheet-back{position:fixed;inset:0;background:rgba(16,22,40,.4);opacity:0;pointer-events:none;transition:.25s;z-index:40}
+.sheet-back.show{opacity:1;pointer-events:auto}
+.sheet{
+  position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:0 auto;background:#fff;
+  border-radius:26px 26px 0 0;padding:8px 22px calc(26px + var(--safe-bot));transform:translateY(100%);
+  transition:transform .3s cubic-bezier(.3,.9,.3,1);z-index:41;box-shadow:0 -10px 40px rgba(16,22,40,.2);
+}
+.sheet.show{transform:translateY(0)}
+.grabber{width:40px;height:5px;border-radius:99px;background:#dfe2ea;margin:8px auto 16px}
+.sheet h3{margin:0 0 4px;font-size:19px;font-weight:850}
+.sheet p{margin:0 0 18px;font-size:13.5px;color:var(--ink-3);font-weight:600}
+.set-row{display:flex;align-items:center;justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--line)}
+.set-row:last-of-type{border-bottom:none}
+.set-row .k{font-size:15px;font-weight:750}
+.set-row .k small{display:block;font-size:12px;color:var(--ink-3);font-weight:600;margin-top:2px}
+.switch{width:52px;height:31px;border-radius:99px;background:#dfe2ea;position:relative;transition:.2s;flex:0 0 auto}
+.switch.on{background:var(--brand)}
+.switch::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:25px;height:25px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 2px 5px rgba(0,0,0,.2)}
+.switch.on::after{inset-inline-start:24px}
+.danger{width:100%;margin-top:20px;padding:15px;border-radius:15px;background:var(--bad-soft);color:#d84a40;font-weight:800;font-size:15px}
+.danger:active{transform:scale(.98)}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ HOME ============ -->
+  <section class="screen active" id="s-home">
+    <div class="topbar">
+      <div class="brandmark">L</div>
+      <div>
+        <div class="title">Lexi</div>
+        <div class="sub">אוצר מילים לפסיכומטרי</div>
+      </div>
+      <button class="icon-btn" id="openSettings" aria-label="הגדרות">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+
+    <div class="home-scroll">
+      <div class="hero">
+        <div class="greet" id="greet">בוקר טוב 👋</div>
+        <div class="headline">בואו נלמד כמה<br>מילים חדשות היום</div>
+        <div class="ring-wrap">
+          <div class="ring">
+            <svg width="84" height="84" viewBox="0 0 84 84">
+              <circle cx="42" cy="42" r="36" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="9"/>
+              <circle id="ringFill" cx="42" cy="42" r="36" fill="none" stroke="#fff" stroke-width="9"
+                stroke-linecap="round" stroke-dasharray="226" stroke-dashoffset="226"/>
+            </svg>
+            <div class="pct" id="ringPct">0%</div>
+          </div>
+          <div class="ring-meta">
+            <div>שלטת ב־<b id="learnedInline">0</b> מילים</div>
+            <div style="opacity:.85">מתוך <span id="totalInline">0</span> במאגר</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="num good" id="stLearned">0</div><div class="lbl">נלמדו</div></div>
+        <div class="stat"><div class="num amber" id="stReview">0</div><div class="lbl">בתרגול</div></div>
+        <div class="stat"><div class="num" id="stStreak">0</div><div class="lbl">רצף ימים</div></div>
+      </div>
+
+      <div class="section-h">גודל התרגול</div>
+      <div class="opt-row" id="sizeOpts">
+        <button class="chip" data-size="10"><span class="cap">מהיר</span>10</button>
+        <button class="chip on" data-size="20"><span class="cap">מומלץ</span>20</button>
+        <button class="chip" data-size="40"><span class="cap">אתגר</span>40</button>
+      </div>
+
+      <div class="section-h">מה נתרגל</div>
+      <div class="opt-row" id="modeOpts">
+        <button class="chip on" data-mode="smart"><span class="cap">חכם</span>לפי צורך</button>
+        <button class="chip" data-mode="new"><span class="cap">חדש</span>מילים חדשות</button>
+        <button class="chip" data-mode="review"><span class="cap">חזרה</span>מה שקשה</button>
+      </div>
+
+      <button class="cta" id="startBtn">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        התחל תרגול
+      </button>
+      <button class="cta ghost" id="shuffleBtn">תרגול אקראי מכל המאגר</button>
+    </div>
+  </section>
+
+  <!-- ============ STUDY ============ -->
+  <section class="screen" id="s-study">
+    <div class="study-top">
+      <button class="close-btn" id="exitStudy" aria-label="סגור">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div class="progress-track"><div class="progress-fill" id="progFill"></div></div>
+      <div class="count-pill" id="countPill">0/0</div>
+    </div>
+
+    <div class="card-stage">
+      <div class="flip" id="flip">
+        <div class="flip-inner">
+          <!-- front: english -->
+          <div class="face face-front">
+            <span class="tag">ENGLISH</span>
+            <div class="word-row">
+              <div class="word en" id="frontWord">word</div>
+            </div>
+            <button class="speaker" id="speakFront" aria-label="השמע">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </button>
+            <div class="hint">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11a3 3 0 1 1 6 0c0 2-3 3-3 5"/><circle cx="12" cy="19" r=".6" fill="currentColor" stroke="none"/></svg>
+              הקש כדי לחשוף את התרגום
+            </div>
+          </div>
+          <!-- back: hebrew -->
+          <div class="face face-back">
+            <span class="tag">עברית</span>
+            <div class="translation" id="backWord">תרגום</div>
+            <div class="word-row" style="margin-top:18px">
+              <div class="en" style="font-size:19px;font-weight:700;color:var(--ink-3)" id="backEn">word</div>
+              <button class="speaker small" id="speakBack" aria-label="השמע">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <div class="hint">איך הסתדרת? בחר למטה 👇</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="answer-bar" id="answerBar">
+      <button class="tap-reveal" id="revealBtn">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+        חשוף תרגום
+      </button>
+    </div>
+  </section>
+
+  <!-- ============ DONE ============ -->
+  <section class="screen" id="s-done">
+    <div class="topbar"><div class="brandmark">L</div><div><div class="title">סיכום תרגול</div></div></div>
+    <div class="done-wrap">
+      <div class="trophy" id="trophyEmoji">🎉</div>
+      <div class="done-title" id="doneTitle">כל הכבוד!</div>
+      <div class="done-sub" id="doneSub">סיימת את התרגול</div>
+      <div class="done-stats">
+        <div class="done-stat"><div class="n good" id="doneKnew">0</div><div class="l">ידעת</div></div>
+        <div class="done-stat"><div class="n bad" id="doneMissed">0</div><div class="l">לתרגול</div></div>
+        <div class="done-stat"><div class="n" id="donePct">0%</div><div class="l">הצלחה</div></div>
+      </div>
+      <button class="cta" id="againBtn" style="max-width:340px;margin-top:28px">תרגול נוסף</button>
+      <button class="cta ghost" id="homeBtn" style="max-width:340px">חזרה למסך הבית</button>
+    </div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- ============ SETTINGS SHEET ============ -->
+<div class="sheet-back" id="sheetBack"></div>
+<div class="sheet" id="sheet">
+  <div class="grabber"></div>
+  <h3>הגדרות</h3>
+  <p>המידע שלך נשמר במכשיר בלבד</p>
+  <div class="set-row">
+    <div class="k">השמעה אוטומטית<small>הקראת המילה בהצגת כרטיס</small></div>
+    <div class="switch" id="swAuto"></div>
+  </div>
+  <div class="set-row">
+    <div class="k">הגייה אמריקאית<small>כבוי = הגייה בריטית</small></div>
+    <div class="switch on" id="swAccent"></div>
+  </div>
+  <div class="set-row">
+    <div class="k">כיוון תרגום<small>עברית ↔ אנגלית</small></div>
+    <div class="switch" id="swDir"></div>
+  </div>
+  <button class="danger" id="resetBtn">איפוס כל ההתקדמות</button>
+</div>
+
+<script src="cards.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
