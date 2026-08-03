@@ -1,4 +1,4 @@
-const CACHE = "lexi-v1";
+const CACHE = "lexi-v2";
 const ASSETS = [
   "index.html",
   "app.js",

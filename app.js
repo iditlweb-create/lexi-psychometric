@@ -7,7 +7,7 @@
 
   /* ---------- persisted state ---------- */
   var defaults = {
-    prog: {},            // en -> {box:0..5, seen:n, ok:n}
+    prog: {},            // en -> {box:0..5, seen:n, ok:n, star:bool, note:string}
     streak: 0,
     lastDay: null,
     settings: { size: 20, mode: "smart", autoplay: false, us: true, dir: false }
@@ -27,31 +27,21 @@
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function $(id) { return document.getElementById(id); }
 
-  /* ---------- streak ---------- */
-  (function updateStreak() {
-    var today = new Date().toISOString().slice(0, 10);
-    if (state.lastDay === today) return;
-    var yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
-    // streak advances only when a session completes; here just reset if a gap
-    if (state.lastDay && state.lastDay !== yest && state.lastDay !== today) {
-      // gap of >1 day -> break streak on next completion
-    }
-  })();
+  function ensureProg(en) {
+    var p = state.prog[en];
+    if (!p) { p = { box: 0, seen: 0, ok: 0 }; state.prog[en] = p; }
+    if (p.star === undefined) p.star = false;
+    if (p.note === undefined) p.note = "";
+    return p;
+  }
 
   /* ---------- stats ---------- */
-  function learnedCount() {
-    var n = 0;
-    for (var k in state.prog) if (state.prog[k].box >= 4) n++;
-    return n;
-  }
-  function reviewCount() {
-    var n = 0;
-    for (var k in state.prog) { var p = state.prog[k]; if (p.seen && p.box < 4) n++; }
-    return n;
-  }
+  var TOTAL = CARDS.length;
+  function learnedCount() { var n = 0; for (var k in state.prog) if (state.prog[k].box >= 4) n++; return n; }
+  function reviewCount() { var n = 0; for (var k in state.prog) { var p = state.prog[k]; if (p.seen && p.box < 4) n++; } return n; }
+  function starredCount() { var n = 0; for (var k in state.prog) if (state.prog[k].star) n++; return n; }
 
   /* ---------- home render ---------- */
-  var TOTAL = CARDS.length;
   function renderHome() {
     var learned = learnedCount();
     var pct = TOTAL ? Math.round(learned / TOTAL * 100) : 0;
@@ -63,24 +53,31 @@
     $("ringPct").textContent = pct + "%";
     var C = 226;
     $("ringFill").style.strokeDashoffset = C - C * pct / 100;
-
+    refreshStarBtn();
     var h = new Date().getHours();
     $("greet").textContent = (h < 12 ? "בוקר טוב" : h < 18 ? "צהריים טובים" : "ערב טוב") + " 👋";
   }
 
+  function refreshStarBtn() {
+    var n = starredCount();
+    $("starCount").textContent = n;
+    var b = $("starPractice");
+    b.classList.toggle("empty", n === 0);
+    b.querySelector; // no-op
+  }
+
   /* ---------- option chips ---------- */
-  function bindChips(container, key, cast) {
+  function bindChips(container, key) {
     $(container).addEventListener("click", function (e) {
       var b = e.target.closest(".chip"); if (!b) return;
       [].forEach.call(this.querySelectorAll(".chip"), function (c) { c.classList.remove("on"); });
       b.classList.add("on");
-      state.settings[key] = cast(b.dataset[key === "size" ? "size" : "mode"]);
+      state.settings[key] = key === "size" ? Number(b.dataset.size) : b.dataset.mode;
       save();
     });
   }
-  bindChips("sizeOpts", "size", Number);
-  bindChips("modeOpts", "mode", String);
-  // restore chip selection
+  bindChips("sizeOpts", "size");
+  bindChips("modeOpts", "mode");
   function restoreChips() {
     [].forEach.call(document.querySelectorAll("#sizeOpts .chip"), function (c) {
       c.classList.toggle("on", Number(c.dataset.size) === state.settings.size);
@@ -92,12 +89,8 @@
 
   /* ---------- session building ---------- */
   var session = { cards: [], i: 0, knew: 0, missed: 0 };
-
   function shuffle(a) {
-    for (var i = a.length - 1; i > 0; i--) {
-      var j = Math.floor(Math.random() * (i + 1));
-      var t = a[i]; a[i] = a[j]; a[j] = t;
-    }
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
     return a;
   }
 
@@ -106,21 +99,17 @@
     var pool;
     if (mode === "new") {
       pool = idx.filter(function (i) { return !state.prog[CARDS[i].en]; });
-      if (pool.length < size) pool = pool.concat(shuffle(idx.slice()).filter(function (i) { return pool.indexOf(i) < 0; }));
       shuffle(pool);
+      if (pool.length < size) pool = pool.concat(shuffle(idx.slice()));
     } else if (mode === "review") {
-      pool = idx.filter(function (i) { var p = state.prog[CARDS[i].en]; return p && p.box < 4; });
-      // hardest first: lower box then more misses
+      pool = idx.filter(function (i) { var p = state.prog[CARDS[i].en]; return p && p.box < 4 && p.seen; });
       pool.sort(function (a, b) {
         var pa = state.prog[CARDS[a].en], pb = state.prog[CARDS[b].en];
         return (pa.box - pb.box) || ((pb.seen - pb.ok) - (pa.seen - pa.ok));
       });
-      if (pool.length < size) {
-        var extra = shuffle(idx.filter(function (i) { return !state.prog[CARDS[i].en]; }));
-        pool = pool.concat(extra);
-      }
-    } else { // smart: mix due-review + new
-      var due = idx.filter(function (i) { var p = state.prog[CARDS[i].en]; return p && p.box < 4; });
+      if (pool.length < size) pool = pool.concat(shuffle(idx.filter(function (i) { return !state.prog[CARDS[i].en]; })));
+    } else {
+      var due = idx.filter(function (i) { var p = state.prog[CARDS[i].en]; return p && p.box < 4 && p.seen; });
       due.sort(function (a, b) { return state.prog[CARDS[a].en].box - state.prog[CARDS[b].en].box; });
       var fresh = shuffle(idx.filter(function (i) { return !state.prog[CARDS[i].en]; }));
       var reviewN = Math.min(due.length, Math.round(size * 0.5));
@@ -128,9 +117,89 @@
     }
     return pool.slice(0, size).map(function (i) { return CARDS[i]; });
   }
+  function buildRandom(size) { return shuffle(CARDS.slice()).slice(0, size); }
+  function buildStarred() {
+    var out = [];
+    for (var i = 0; i < CARDS.length; i++) { var p = state.prog[CARDS[i].en]; if (p && p.star) out.push(CARDS[i]); }
+    return shuffle(out);
+  }
 
-  function buildRandom(size) {
-    return shuffle(CARDS.slice()).slice(0, size);
+  /* ---------- related words (same deck) ---------- */
+  var prefIndex = null;
+  function buildPrefIndex() {
+    prefIndex = {};
+    for (var i = 0; i < CARDS.length; i++) {
+      var k = CARDS[i].en.toLowerCase().replace(/[^a-z]/g, "").slice(0, 4);
+      if (k.length < 3) continue;
+      (prefIndex[k] || (prefIndex[k] = [])).push(i);
+    }
+  }
+  function getRelated(en) {
+    if (!prefIndex) buildPrefIndex();
+    var w = en.toLowerCase().replace(/[^a-z]/g, "");
+    if (w.length < 3) return [];
+    var bucket = prefIndex[w.slice(0, 4)] || [];
+    var out = [], seen = {}; seen[w] = 1;
+    for (var i = 0; i < bucket.length && out.length < 6; i++) {
+      var c = CARDS[bucket[i]], cw = c.en.toLowerCase().replace(/[^a-z]/g, "");
+      if (seen[cw]) continue; seen[cw] = 1; out.push(c);
+    }
+    return out;
+  }
+
+  /* ---------- rough Hebrew pronunciation hint ---------- */
+  function hePhon(en) {
+    var w = en.toLowerCase().replace(/[^a-z]/g, "");
+    if (!w) return "";
+    if (w.length > 3 && w.slice(-1) === "e") w = w.slice(0, -1);
+    var di = [
+      ["tion", "שן"], ["sion", "ז׳ן"], ["tch", "צ׳"], ["dge", "ג׳"], ["igh", "איי"],
+      ["sh", "ש"], ["ch", "צ׳"], ["ph", "פ"], ["th", "ת"], ["wh", "ו"], ["ck", "ק"],
+      ["ng", "נג"], ["qu", "קוו"], ["kn", "נ"], ["wr", "ר"], ["gh", ""],
+      ["oo", "ו"], ["ee", "י"], ["ea", "י"], ["oa", "ו"], ["ou", "או"], ["ow", "או"],
+      ["ai", "יי"], ["ay", "יי"], ["au", "ו"], ["aw", "ו"], ["oi", "וי"], ["oy", "וי"], ["ey", "יי"], ["ie", "י"]
+    ];
+    var s = { a: "א", e: "א", i: "י", o: "ו", u: "ו", y: "י", b: "ב", c: "ק", d: "ד", f: "פ", g: "ג", h: "ה", j: "ג׳", k: "ק", l: "ל", m: "מ", n: "נ", p: "פ", q: "ק", r: "ר", s: "ס", t: "ט", v: "ב", w: "ו", x: "קס", z: "ז" };
+    var out = "";
+    for (var i = 0; i < w.length;) {
+      var m = false;
+      for (var d = 0; d < di.length; d++) { var g = di[d][0]; if (w.substr(i, g.length) === g) { out += di[d][1]; i += g.length; m = true; break; } }
+      if (m) continue;
+      out += (s[w[i]] !== undefined ? s[w[i]] : ""); i++;
+    }
+    out = out.replace(/([א-ת])\1+/g, "$1");
+    var fin = { "מ": "ם", "נ": "ן", "צ": "ץ", "פ": "ף", "כ": "ך" };
+    if (out && fin[out.slice(-1)]) out = out.slice(0, -1) + fin[out.slice(-1)];
+    return out;
+  }
+
+  /* ---------- speech ---------- */
+  var voices = [];
+  function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
+  if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  function pickVoice() {
+    if (!voices.length) loadVoices();
+    var want = state.settings.us ? "en-US" : "en-GB";
+    var v = voices.filter(function (x) { return x.lang === want; });
+    if (!v.length) v = voices.filter(function (x) { return /^en[-_]/i.test(x.lang); });
+    var pref = v.find(function (x) { return /Samantha|Daniel|Karen|Aaron|Google|Natural|Enhanced/i.test(x.name); });
+    return pref || v[0] || null;
+  }
+  var curBtn = null;
+  function speak(text, btn, rate) {
+    if (!window.speechSynthesis) { toast("המכשיר לא תומך בהקראה"); return; }
+    speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    var v = pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = state.settings.us ? "en-US" : "en-GB"; }
+    u.rate = rate || 0.9; u.pitch = 1;
+    if (curBtn) curBtn.classList.remove("playing");
+    if (btn) { curBtn = btn; btn.classList.add("playing"); u.onend = u.onerror = function () { btn.classList.remove("playing"); if (curBtn === btn) curBtn = null; }; }
+    speechSynthesis.speak(u);
+  }
+  function speakSpelled(text, btn) {
+    var letters = text.replace(/[^a-zA-Z]/g, "").split("").join(", ");
+    speak(letters, btn, 0.65);
   }
 
   /* ---------- study flow ---------- */
@@ -138,6 +207,7 @@
   function startSession(cards) {
     if (!cards.length) { toast("אין כרטיסים זמינים 🎉"); return; }
     session = { cards: cards, i: 0, knew: 0, missed: 0 };
+    closeDetail(false);
     go("study");
     showCard();
   }
@@ -145,25 +215,25 @@
   function showCard() {
     var c = session.cards[session.i];
     flip.classList.remove("flipped");
-    // support translation direction
     var front = state.settings.dir ? c.he : c.en;
     var frontIsEn = !state.settings.dir;
     var back = state.settings.dir ? c.en : c.he;
-
     $("frontWord").textContent = front;
     $("frontWord").classList.toggle("en", frontIsEn);
     $("backWord").textContent = back;
     $("backEn").textContent = c.en;
-    $("backWord").classList.toggle("en", state.settings.dir); // back english when dir flipped
-
-    // speaker on front only meaningful for english side
+    $("backWord").classList.toggle("en", state.settings.dir);
     $("speakFront").style.visibility = frontIsEn ? "visible" : "hidden";
-
+    updateBackStar(c.en);
     $("countPill").textContent = (session.i + 1) + "/" + session.cards.length;
     $("progFill").style.width = (session.i / session.cards.length * 100) + "%";
     setAnswerBar(false);
-
     if (state.settings.autoplay) setTimeout(function () { speak(c.en); }, 320);
+  }
+
+  function updateBackStar(en) {
+    var p = state.prog[en];
+    $("backStar").classList.toggle("on", !!(p && p.star));
   }
 
   function setAnswerBar(revealed) {
@@ -186,35 +256,97 @@
   function reveal() {
     flip.classList.add("flipped");
     setAnswerBar(true);
-    if (state.settings.autoplay && state.settings.dir) {
-      // if front was hebrew, speak english on reveal
-      setTimeout(function () { speak(session.cards[session.i].en); }, 300);
-    }
+    if (state.settings.autoplay && state.settings.dir) setTimeout(function () { speak(session.cards[session.i].en); }, 300);
   }
 
   function answer(knew) {
     var c = session.cards[session.i];
-    var p = state.prog[c.en] || { box: 0, seen: 0, ok: 0 };
+    var p = ensureProg(c.en);
     p.seen++;
-    if (knew) { p.ok++; p.box = Math.min(5, p.box + 1); session.knew++; }
-    else { p.box = Math.max(0, p.box - 1); session.missed++; }
-    state.prog[c.en] = p;
-    save();
+    if (knew) { p.ok++; p.box = Math.min(5, p.box + 1); session.knew++; save(); advance(); }
+    else { p.box = Math.max(0, p.box - 1); session.missed++; save(); openDetail(c); }
+  }
 
+  function advance() {
     session.i++;
     if (session.i >= session.cards.length) finish();
     else showCard();
   }
 
+  /* ---------- word detail (opens on "לא ידעתי") ---------- */
+  var detailCard = null, noteTimer = null;
+  function openDetail(c) {
+    detailCard = c;
+    var p = ensureProg(c.en);
+    $("dWord").textContent = c.en;
+    $("dHe").textContent = c.he;
+    var ph = hePhon(c.en);
+    $("dPhon").innerHTML = (ph || "—") + '<small>בערך</small>';
+    $("starToggle").classList.toggle("on", !!p.star);
+    $("dNote").value = p.note || "";
+    $("savedFlag").classList.remove("show");
+    // related
+    var rel = getRelated(c.en), wrap = $("dRelatedWrap"), box = $("dRelated");
+    if (!rel.length) { wrap.style.display = "none"; }
+    else {
+      wrap.style.display = "";
+      box.innerHTML = rel.map(function (r) {
+        return '<button class="rel-chip" data-en="' + encodeURIComponent(r.en) + '">' +
+          '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4a1 1 0 0 0 1 1h3l4 4V5L7 9H4a1 1 0 0 0-1 1z"/></svg>' +
+          '<span class="re">' + escapeHtml(r.en) + '</span><span class="rh">' + escapeHtml(r.he) + '</span></button>';
+      }).join("");
+    }
+    $("detailView").classList.add("show");
+    $("detailView").querySelector(".detail-scroll").scrollTop = 0;
+  }
+  function closeDetail(advanceAfter) {
+    $("detailView").classList.remove("show");
+    if (advanceAfter) advance();
+    detailCard = null;
+  }
+  function escapeHtml(s) { return s.replace(/[&<>"']/g, function (m) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]; }); }
+
+  $("detailContinue").addEventListener("click", function () { closeDetail(true); });
+  $("detailBack").addEventListener("click", function () { closeDetail(true); });
+  $("dSpeak").addEventListener("click", function () { if (detailCard) speak(detailCard.en, this); });
+  $("dSlow").addEventListener("click", function () { if (detailCard) speak(detailCard.en, this, 0.5); });
+  $("dSpell").addEventListener("click", function () { if (detailCard) speakSpelled(detailCard.en, this); });
+  $("dRelated").addEventListener("click", function (e) {
+    var b = e.target.closest(".rel-chip"); if (!b) return;
+    speak(decodeURIComponent(b.dataset.en), b);
+  });
+  $("starToggle").addEventListener("click", function () {
+    if (!detailCard) return;
+    var p = ensureProg(detailCard.en); p.star = !p.star; save();
+    this.classList.toggle("on", p.star);
+    updateBackStar(detailCard.en);
+    toast(p.star ? "נוסף למסומנות ⭐" : "הוסר מהמסומנות");
+  });
+  $("dNote").addEventListener("input", function () {
+    if (!detailCard) return;
+    var p = ensureProg(detailCard.en); p.note = this.value;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(function () { save(); var f = $("savedFlag"); f.classList.add("show"); setTimeout(function () { f.classList.remove("show"); }, 1200); }, 350);
+  });
+
+  /* ---------- back-face star ---------- */
+  $("backStar").addEventListener("click", function (e) {
+    e.stopPropagation();
+    var c = session.cards[session.i]; if (!c) return;
+    var p = ensureProg(c.en); p.star = !p.star; save();
+    this.classList.toggle("on", p.star);
+    toast(p.star ? "נוסף למסומנות ⭐" : "הוסר מהמסומנות");
+  });
+
+  /* ---------- done ---------- */
   function finish() {
+    closeDetail(false);
     $("progFill").style.width = "100%";
-    // streak update on completion
     var today = new Date().toISOString().slice(0, 10);
     if (state.lastDay !== today) {
       var yest = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
       state.streak = (state.lastDay === yest) ? state.streak + 1 : 1;
-      state.lastDay = today;
-      save();
+      state.lastDay = today; save();
     }
     var total = session.knew + session.missed;
     var pct = total ? Math.round(session.knew / total * 100) : 0;
@@ -227,38 +359,6 @@
     else if (pct >= 40) { t.textContent = "💪"; title.textContent = "עבודה טובה"; sub.textContent = "המילים שפספסת יחזרו לתרגול הבא"; }
     else { t.textContent = "🌱"; title.textContent = "התחלה טובה"; sub.textContent = "כל חזרה מקרבת אותך לשליטה"; }
     go("done");
-  }
-
-  /* ---------- speech ---------- */
-  var voices = [];
-  function loadVoices() { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; }
-  if (window.speechSynthesis) {
-    loadVoices();
-    speechSynthesis.onvoiceschanged = loadVoices;
-  }
-  function pickVoice() {
-    if (!voices.length) loadVoices();
-    var want = state.settings.us ? "en-US" : "en-GB";
-    var v = voices.filter(function (x) { return x.lang === want; });
-    if (!v.length) v = voices.filter(function (x) { return /^en[-_]/i.test(x.lang); });
-    // prefer natural/enhanced voices
-    var pref = v.find(function (x) { return /Samantha|Daniel|Karen|Aaron|Google|Natural|Enhanced/i.test(x.name); });
-    return pref || v[0] || null;
-  }
-  var curBtn = null;
-  function speak(text, btn) {
-    if (!window.speechSynthesis) { toast("המכשיר לא תומך בהקראה"); return; }
-    speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text);
-    var v = pickVoice();
-    if (v) { u.voice = v; u.lang = v.lang; } else { u.lang = state.settings.us ? "en-US" : "en-GB"; }
-    u.rate = 0.9; u.pitch = 1;
-    if (btn) {
-      if (curBtn) curBtn.classList.remove("playing");
-      curBtn = btn; btn.classList.add("playing");
-      u.onend = u.onerror = function () { btn.classList.remove("playing"); if (curBtn === btn) curBtn = null; };
-    }
-    speechSynthesis.speak(u);
   }
 
   /* ---------- navigation ---------- */
@@ -285,11 +385,7 @@
     $("swDir").classList.toggle("on", !!state.settings.dir);
   }
   function bindSwitch(id, key) {
-    $(id).addEventListener("click", function () {
-      state.settings[key] = !state.settings[key];
-      this.classList.toggle("on", state.settings[key]);
-      save();
-    });
+    $(id).addEventListener("click", function () { state.settings[key] = !state.settings[key]; this.classList.toggle("on", state.settings[key]); save(); });
   }
   bindSwitch("swAuto", "autoplay");
   bindSwitch("swAccent", "us");
@@ -299,56 +395,42 @@
   $("openSettings").addEventListener("click", openSheet);
   $("sheetBack").addEventListener("click", closeSheet);
   $("resetBtn").addEventListener("click", function () {
-    if (confirm("לאפס את כל ההתקדמות, הרצף והסטטיסטיקות?")) {
-      state = clone(defaults); save(); closeSheet(); renderHome(); toast("ההתקדמות אופסה");
-    }
+    if (confirm("לאפס את כל ההתקדמות, המסומנות, ההערות והרצף?")) { state = clone(defaults); save(); closeSheet(); renderHome(); toast("ההתקדמות אופסה"); }
   });
 
-  $("startBtn").addEventListener("click", function () {
-    startSession(buildSession(state.settings.mode, state.settings.size));
+  $("startBtn").addEventListener("click", function () { startSession(buildSession(state.settings.mode, state.settings.size)); });
+  $("shuffleBtn").addEventListener("click", function () { startSession(buildRandom(state.settings.size)); });
+  $("starPractice").addEventListener("click", function () {
+    var cards = buildStarred();
+    if (!cards.length) { toast("עדיין לא סימנת מילים ⭐ — סמנו מילים בזמן התרגול"); return; }
+    startSession(cards);
   });
-  $("shuffleBtn").addEventListener("click", function () {
-    startSession(buildRandom(state.settings.size));
-  });
-  $("exitStudy").addEventListener("click", function () {
-    if (window.speechSynthesis) speechSynthesis.cancel();
-    go("home");
-  });
-  $("againBtn").addEventListener("click", function () {
-    startSession(buildSession(state.settings.mode, state.settings.size));
-  });
+  $("exitStudy").addEventListener("click", function () { if (window.speechSynthesis) speechSynthesis.cancel(); closeDetail(false); go("home"); });
+  $("againBtn").addEventListener("click", function () { startSession(buildSession(state.settings.mode, state.settings.size)); });
   $("homeBtn").addEventListener("click", function () { go("home"); });
 
-  // flip card by tapping the card itself (front only)
   flip = $("flip");
   flip.addEventListener("click", function (e) {
-    if (e.target.closest(".speaker")) return;      // don't flip when tapping speaker
+    if (e.target.closest(".speaker") || e.target.closest(".card-star")) return;
     if (!flip.classList.contains("flipped")) reveal();
   });
-  $("speakFront").addEventListener("click", function (e) {
-    e.stopPropagation(); speak(session.cards[session.i].en, this);
-  });
-  $("speakBack").addEventListener("click", function (e) {
-    e.stopPropagation(); speak(session.cards[session.i].en, this);
-  });
+  $("speakFront").addEventListener("click", function (e) { e.stopPropagation(); speak(session.cards[session.i].en, this); });
+  $("speakBack").addEventListener("click", function (e) { e.stopPropagation(); speak(session.cards[session.i].en, this); });
 
-  // swipe on card stage: left = didn't know, right = knew (only when revealed)
   (function swipe() {
     var stage = document.querySelector(".card-stage"), x0 = null, y0 = null;
     stage.addEventListener("touchstart", function (e) { var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
     stage.addEventListener("touchend", function (e) {
       if (x0 === null) return;
-      var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
-      x0 = null;
+      var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
       if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy)) return;
       if (!flip.classList.contains("flipped")) { reveal(); return; }
-      // RTL: swipe right (dx>0) feels like "yes"
       answer(dx > 0);
     }, { passive: true });
   })();
 
-  // keyboard (desktop testing)
   document.addEventListener("keydown", function (e) {
+    if ($("detailView").classList.contains("show")) { if (e.key === "Enter") closeDetail(true); return; }
     if (!$("s-study").classList.contains("active")) return;
     if (e.code === "Space") { e.preventDefault(); if (!flip.classList.contains("flipped")) reveal(); }
     else if (flip.classList.contains("flipped")) {
@@ -361,9 +443,5 @@
   /* ---------- init ---------- */
   restoreChips();
   renderHome();
-
-  // register service worker for offline / installable
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(function () {});
-  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 })();
